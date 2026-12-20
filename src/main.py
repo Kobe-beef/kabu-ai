@@ -13,6 +13,7 @@ import pandas as pd
 from fetch import MARKET_TICKER, fetch_prices, load_watchlist
 from features import HORIZON, make_features
 from model import train_and_predict
+from notify_email import build_html, send_email
 from notify_line import build_message, send_line
 from signal_rules import add_signals
 
@@ -83,7 +84,11 @@ def main():
     print(pred[["code", "name", "prob_up", "signal"]].to_string(index=False))
     print("品質:", quality)
 
-    send_line(build_message(pred, quality, os.environ.get("DASHBOARD_URL")))
+    # 通知：設定してあるものだけ送られる（LINE・メールのどちらか、または両方）
+    url = os.environ.get("DASHBOARD_URL")
+    text = build_message(pred, quality, url)
+    send_line(text)
+    send_email(f"📈 AI株価レポート（{pred['date'].max()}）", text, build_html(pred, quality, url))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,40 @@
+name: 毎朝のAI株価分析
+
+on:
+  schedule:
+    # 平日の朝7:30（日本時間）に実行。cronはUTCなので「前日22:30」と書く
+    - cron: "30 22 * * 0-4"
+  workflow_dispatch: # 手動実行ボタン（Actions画面の "Run workflow"）
+
+permissions:
+  contents: write # 結果（data.json / history.csv）をリポジトリに保存するため
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: ライブラリをインストール
+        run: pip install -r requirements.txt
+
+      - name: 分析を実行してLINEに通知
+        env:
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+          DASHBOARD_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        run: python src/main.py
+
+      - name: 結果を保存（ダッシュボードが更新される）
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs/data.json data/history.csv
+          git diff --cached --quiet || git commit -m "daily report $(TZ=Asia/Tokyo date +%F)"
+          git push

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI株価ダッシュボード</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2433; --sub:#6b7385; --line:#e3e6ec;
+          --buy:#c62828; --sell:#1565c0; --hold:#6b7385; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:20px 16px 8px; max-width:1000px; margin:auto; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--sub); font-size:13px; }
+  main { max-width:1000px; margin:auto; padding:8px 16px 40px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin:12px 0 20px; }
+  .kpi, .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .kpi .label { font-size:12px; color:var(--sub); }
+  .kpi .value { font-size:24px; font-weight:700; margin-top:4px; }
+  .warn { background:#fff4e5; border:1px solid #ffd59e; border-radius:10px; padding:10px 14px; margin-bottom:16px; font-size:14px; }
+  h2 { font-size:16px; margin:24px 0 10px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { padding:9px 8px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+  th { font-size:12px; color:var(--sub); font-weight:600; }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align:left; }
+  tbody tr { cursor:pointer; } tbody tr:hover { background:#f0f3f8; } tr.sel { background:#e8eef9; }
+  .tag { display:inline-block; padding:2px 8px; border-radius:99px; font-size:12px; font-weight:700; color:#fff; }
+  .bar { display:inline-block; height:8px; border-radius:4px; background:#c62828; vertical-align:middle; margin-right:6px; }
+  .scroll { overflow-x:auto; }
+  .note { font-size:12px; color:var(--sub); margin-top:24px; line-height:1.7; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI株価ダッシュボード</h1>
+  <div class="sub" id="updated">読み込み中…</div>
+</header>
+<main>
+  <div id="warn"></div>
+  <div class="kpis">
+    <div class="kpi"><div class="label">予測品質（AUC・0.5で当てずっぽう）</div><div class="value" id="auc">-</div></div>
+    <div class="kpi"><div class="label">過去テストの的中率</div><div class="value" id="acc">-</div></div>
+    <div class="kpi"><div class="label">実際の答え合わせ（<span class="hz">5</span>営業日後・見送り除く）</div><div class="value" id="track">-</div></div>
+  </div>
+
+  <h2>今日の予測（<span class="hz">5</span>営業日後に上がっている確率）</h2>
+  <div class="card scroll">
+    <table>
+      <thead><tr><th>銘柄</th><th>シグナル</th><th>上昇確率</th><th>終値</th><th>5日騰落</th><th>20日騰落</th><th>RSI</th><th>利確目安</th><th>損切目安</th></tr></thead>
+      <tbody id="pred"></tbody>
+    </table>
+  </div>
+
+  <h2 id="chartTitle">株価チャート</h2>
+  <div class="card"><canvas id="chart" height="110"></canvas></div>
+
+  <h2>予測の履歴と答え合わせ</h2>
+  <div class="card scroll">
+    <table>
+      <thead><tr><th>日付</th><th>銘柄</th><th>シグナル</th><th>上昇確率</th><th>当日終値</th><th><span class="hz">5</span>日後の結果</th><th>的中</th></tr></thead>
+      <tbody id="hist"></tbody>
+    </table>
+  </div>
+
+  <p class="note">※このページはAIによる統計的な予測を表示するもので、投資の推奨や利益の保証ではありません。売買の判断はご自身の責任で行ってください。<br>
+  データ出典：Yahoo Finance（yfinance経由）。</p>
+</main>
+<script>
+const COLORS = {"強い買い":"#b71c1c","買い":"#e53935","様子見":"#8a93a6","売り":"#1e88e5","強い売り":"#0d47a1","見送り":"#8a93a6"};
+const yen = v => (v==null || v==="") ? "<span class='sub'>-</span>" : Number(v).toLocaleString("ja-JP",{maximumFractionDigits:0}) + "円";
+const pct = v => (v>0?"+":"") + Number(v).toFixed(2) + "%";
+const tag = s => `<span class="tag" style="background:${COLORS[s]||'#888'}">${s}</span>`;
+let chart, DATA;
+
+function drawChart(code){
+  const p = DATA.predictions.find(x=>x.code===code), s = DATA.charts[code];
+  if(!s || typeof Chart==="undefined") return;
+  document.getElementById("chartTitle").textContent = `株価チャート：${p.name}（${code.replace(".T","")}）`;
+  document.querySelectorAll("#pred tr").forEach(tr=>tr.classList.toggle("sel", tr.dataset.code===code));
+  const ma = s.close.map((_,i)=> i<24 ? null : s.close.slice(i-24,i+1).reduce((a,b)=>a+b,0)/25);
+  const cfg = { type:"line",
+    data:{ labels:s.dates, datasets:[
+      {label:"終値", data:s.close, borderColor:"#1d2433", borderWidth:2, pointRadius:0, tension:.1},
+      {label:"25日移動平均", data:ma, borderColor:"#e53935", borderWidth:1.5, borderDash:[4,3], pointRadius:0}]},
+    options:{ responsive:true, interaction:{mode:"index",intersect:false},
+      plugins:{legend:{position:"bottom"}}, scales:{x:{ticks:{maxTicksLimit:8}}} } };
+  if(chart) chart.destroy();
+  chart = new Chart(document.getElementById("chart"), cfg);
+}
+
+fetch("data.json?"+Date.now()).then(r=>r.json()).then(d=>{
+  DATA = d;
+  if(d.horizon) document.querySelectorAll(".hz").forEach(e=>e.textContent=d.horizon);
+  document.getElementById("updated").textContent = `最終更新：${d.generated_at}（${d.predictions[0].date} 終値ベース）`;
+  const q = d.quality;
+  document.getElementById("auc").textContent = q.auc.toFixed(3);
+  document.getElementById("acc").textContent = (q.accuracy*100).toFixed(1)+"%";
+  document.getElementById("track").textContent = d.track_record.hit_rate==null ? "集計待ち"
+      : `${(d.track_record.hit_rate*100).toFixed(1)}%（${d.track_record.checked}件）`;
+  if(!q.passed) document.getElementById("warn").innerHTML =
+      `<div class="warn">⚠ 今日はAIの予測品質が基準に届かなかったため、全銘柄を「見送り」にしています。</div>`;
+  document.getElementById("pred").innerHTML = d.predictions.map(p=>`
+    <tr data-code="${p.code}"><td><b>${p.name}</b><br><span class="sub">${p.code.replace(".T","")}</span></td>
+    <td>${tag(p.signal)}</td>
+    <td><span class="bar" style="width:${Math.round(p.prob_up*60)}px"></span>${(p.prob_up*100).toFixed(0)}%</td>
+    <td>${yen(p.close)}</td><td>${pct(p.ret_5)}</td><td>${pct(p.ret_20)}</td><td>${p.rsi14}</td>
+    <td>${yen(p.take_profit)}</td><td>${yen(p.stop_loss)}</td></tr>`).join("");
+  document.querySelectorAll("#pred tr").forEach(tr=>tr.onclick=()=>drawChart(tr.dataset.code));
+  document.getElementById("hist").innerHTML = d.history.map(h=>`
+    <tr><td>${h.date}</td><td>${h.name}</td><td>${tag(h.signal)}</td><td>${(h.prob_up*100).toFixed(0)}%</td>
+    <td>${yen(h.close)}</td><td>${h.result_ret===""?"<span class='sub'>待ち</span>":pct(h.result_ret)}</td>
+    <td>${(h.hit===""||h.signal==="見送り")?"-":(Number(h.hit)===1?"⭕":"❌")}</td></tr>`).join("");
+  drawChart(d.predictions[0].code);
+}).catch(e=>{
+  document.getElementById("updated").textContent = "データがまだありません。GitHub Actionsを一度実行してください。";
+});
+</script>
+</body>
+</html>

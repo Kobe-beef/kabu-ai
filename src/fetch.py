@@ -10,8 +10,8 @@ def load_watchlist(path="watchlist.csv"):
     return pd.read_csv(path, dtype=str)
 
 
-def fetch_prices(codes, period="3y"):
-    """銘柄ごとの日足（始値・高値・安値・終値・出来高）を辞書で返す"""
+def fetch_prices(codes, period="3y", min_rows=200):
+    """銘柄ごとの日足（始値・高値・安値・終値・出来高）を辞書で返す。min_rows日分ない銘柄は外す"""
     tickers = list(codes) + [MARKET_TICKER]
     raw = yf.download(tickers, period=period, interval="1d",
                       group_by="ticker", auto_adjust=True, progress=False, threads=True)
@@ -22,7 +22,7 @@ def fetch_prices(codes, period="3y"):
         except KeyError:
             print(f"[警告] {t} のデータが取得できませんでした")
             continue
-        if len(df) < 200:
+        if len(df) < min_rows:
             print(f"[警告] {t} のデータが少なすぎるためスキップします（{len(df)}日分）")
             continue
         prices[t] = df[["Open", "High", "Low", "Close", "Volume"]]

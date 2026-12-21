@@ -8,10 +8,9 @@ import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import pandas as pd
-
 from fetch import MARKET_TICKER, fetch_prices, load_watchlist
 from features import HORIZON, make_features
+from history import add_predictions, fill_results, load_history, save_history
 from model import train_and_predict
 from notify_email import build_html, send_email
 from notify_line import build_message, send_line
@@ -23,26 +22,8 @@ JST = timezone(timedelta(hours=9))
 
 def update_history(pred, prices):
     """予測を履歴CSVに追記し、HORIZON営業日たった予測の『答え合わせ』をする"""
-    path = ROOT / "data" / "history.csv"
-    path.parent.mkdir(exist_ok=True)  # dataフォルダがなくても動くように
-    cols = ["date", "code", "name", "prob_up", "signal", "close", "result_ret", "hit"]
-    hist = pd.read_csv(path, dtype={"code": str}) if path.exists() else pd.DataFrame(columns=cols)
-    new = pred[["date", "code", "name", "prob_up", "signal", "close"]].copy()
-    hist = hist[~((hist["date"].isin(new["date"])) & (hist["code"].isin(new["code"])))]
-    hist = pd.concat([hist, new], ignore_index=True)
-
-    for i, r in hist[hist["result_ret"].isna()].iterrows():
-        df = prices.get(r["code"])
-        if df is None:
-            continue
-        after = df.loc[df.index > pd.Timestamp(r["date"]), "Close"]
-        if len(after) >= HORIZON:
-            ret = after.iloc[HORIZON - 1] / r["close"] - 1
-            hist.at[i, "result_ret"] = round(ret * 100, 2)
-            hist.at[i, "hit"] = int((r["prob_up"] > 0.5) == (ret > 0))
-    hist = hist[cols].sort_values(["date", "prob_up"], ascending=[False, False])
-    hist.to_csv(path, index=False)
-    return hist
+    hist = add_predictions(load_history(), pred)
+    return save_history(fill_results(hist, prices))
 
 
 def chart_series(prices, codes, days=120):

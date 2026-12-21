@@ -30,6 +30,10 @@
 | `src/model.py` | ③④ AIの学習・予測・品質チェック |
 | `src/signal_rules.py` | ⑤ シグナルと利確・損切りの目安 |
 | `src/notify_line.py` | LINE通知 |
+| `src/notify_email.py` | メール通知（Gmail） |
+| `src/history.py` | 予測履歴の保存と答え合わせ（毎朝・週次で共通） |
+| `src/weekly.py` | 週次レポート（1週間の成績まとめ） |
+| `.github/workflows/weekly.yml` | 毎週土曜の朝9:00に週次レポートを送る設定 |
 | `src/main.py` | 全体の流れ（これを実行します） |
 | `docs/index.html` | ダッシュボード画面 |
 | `.github/workflows/daily.yml` | 毎朝の自動実行の設定 |
@@ -52,7 +56,22 @@
    - うまく上がらない場合：リポジトリ画面で「Add file」→「Create new file」、ファイル名に
      `.github/workflows/daily.yml` と入力し、`daily.yml` の中身を貼り付けて保存してください。
 
-### STEP 2　LINEの通知を準備する（Messaging API）
+### STEP 2（メールで受け取る場合）　Gmailを準備する
+LINEよりかんたんです。LINEとメールは、どちらか一方でも両方でもOK（設定したものだけに届きます）。
+
+1. Googleアカウントの **2段階認証** をオンにする。
+2. <https://myaccount.google.com/apppasswords> で「アプリパスワード」を作成（名前は例：`kabu-ai`）→ 表示された16文字をメモ。
+3. STEP 3 の画面で次の Secret を登録：
+
+| Name | Secret（値） |
+|---|---|
+| `GMAIL_ADDRESS` | 送信に使うGmailアドレス |
+| `GMAIL_APP_PASSWORD` | 2 のアプリパスワード（16文字） |
+| `MAIL_TO`（任意） | 自分以外にも送るときの宛先（カンマ区切り）。なければ自分宛て |
+
+> ふだんのGoogleのパスワードは使いません。アプリパスワードはいつでも削除できます。
+
+### STEP 2（LINEで受け取る場合）　LINEの通知を準備する（Messaging API）
 ※以前の「LINE Notify」は2025年3月に終了したため、こちらを使います。無料プランで月200通まで送れます（毎朝1通なら月20通ほど）。
 
 1. <https://developers.line.biz/console/> にLINEアカウントでログイン。
@@ -95,13 +114,22 @@ Branch を `main`、フォルダを `/docs` にして「Save」。
 ## カスタマイズ
 
 - **銘柄を変える**：`watchlist.csv` を編集。コードは「証券コード＋`.T`」（例：`7203.T`）。
-  20〜30銘柄くらいまでなら無料枠で問題なく動きます。
+  50銘柄程度なら無料枠で問題なく動きます。
 - **シグナルの基準を変える**：`src/signal_rules.py` の数字（例：62%以上で「強い買い」）。
-- **利確・損切りの目安**：`src/signal_rules.py` の `take_profit=0.05`（+5%）、`stop_loss=0.03`（-3%）。
+- **利確・損切りの目安**：銘柄ごとの値動き（ATR＝平均的な1日の値幅）に合わせて決めます。
+  `src/signal_rules.py` の `tp_atr=2.5`（利確＝終値＋ATR×2.5）、`sl_atr=1.5`（損切り＝終値−ATR×1.5）。
   買う前提の値なので、「強い買い」「買い」の銘柄にだけ表示されます。
 - **予測する日数**：`src/features.py` の `HORIZON = 5`（答え合わせとダッシュボードの表示も自動で合わせて変わります）。
 - **品質チェックの厳しさ**：`src/model.py` の `MIN_AUC = 0.52`。
 - **通知時刻**：`.github/workflows/daily.yml` の `cron`（UTC表記。日本時間から9時間引く）。
+
+## 週次レポート
+毎週土曜の朝9:00ごろ、直近1週間ぶん（答え合わせ済みの5営業日ぶん）の成績をまとめて送ります。
+- 今週と累計の的中率（「見送り」は除く）
+- 買いシグナルの平均騰落と、全銘柄の平均騰落（比較用。これを上回っていればAIが役に立っている目安）
+- シグナル別の成績、買いシグナルの好成績・不振の銘柄
+
+最初の1週間は答え合わせが済んだ予測がないため、「まだありません」という短いお知らせになります。
 
 ## 数字の見方
 

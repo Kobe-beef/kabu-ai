@@ -1,0 +1,48 @@
+name: 週次レポート
+
+on:
+  schedule:
+    # 毎週土曜の朝9:00（日本時間）に実行。cronはUTCなので「土曜0:00」と書く
+    - cron: "0 0 * * 6"
+  workflow_dispatch: # 手動実行ボタン（Actions画面の "Run workflow"）
+
+permissions:
+  contents: write # 答え合わせを進めた history.csv を保存するため
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # actions/checkout は SHA-256 形式のリポジトリに対応していないため、git clone で取り込む
+      - name: コードを取り込む
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git clone --depth 1 "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" .
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: ライブラリをインストール
+        run: pip install -r requirements.txt
+
+      - name: 週次レポートを作って通知
+        env:
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          DASHBOARD_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        run: python src/weekly.py
+
+      - name: 答え合わせの結果を保存
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/history.csv
+          git diff --cached --quiet || git commit -m "weekly report $(TZ=Asia/Tokyo date +%F)"
+          git push

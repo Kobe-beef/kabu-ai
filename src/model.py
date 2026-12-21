@@ -51,6 +51,7 @@ def train_and_predict(feature_tables):
             "code": code, "date": last.index[-1].strftime("%Y-%m-%d"),
             "close": round(float(last["close"].iloc[0]), 1), "prob_up": round(p, 4),
             "rsi14": round(float(last["rsi14"].iloc[0]), 1),
+            "atr14": round(float(last["atr14"].iloc[0]), 1),
             "ret_5": round(float(last["ret_5"].iloc[0]) * 100, 2),
             "ret_20": round(float(last["ret_20"].iloc[0]) * 100, 2),
         })

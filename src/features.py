@@ -30,6 +30,11 @@ def make_features(df, market_close):
     out["rsi14"] = rsi(c)
     out["vol20"] = out["ret_1"].rolling(20).std()  # 値動きの荒さ
     out["volume_ratio"] = v / v.rolling(20).mean()
+    # ATR（平均的な1日の値幅・円）：利確・損切りの目安に使う（AIの学習には使わない）
+    prev_c = c.shift(1)
+    true_range = pd.concat([df["High"] - df["Low"], (df["High"] - prev_c).abs(),
+                            (df["Low"] - prev_c).abs()], axis=1).max(axis=1)
+    out["atr14"] = true_range.ewm(alpha=1 / 14, adjust=False).mean()
     ema12, ema26 = c.ewm(span=12).mean(), c.ewm(span=26).mean()
     macd = ema12 - ema26
     out["macd_hist"] = (macd - macd.ewm(span=9).mean()) / c

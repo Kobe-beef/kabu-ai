@@ -4,6 +4,8 @@ import os
 import pandas as pd
 import requests
 
+from market import summary_lines
+
 PUSH_URL = "https://api.line.me/v2/bot/message/push"
 
 
@@ -26,8 +28,8 @@ def send_line(text):
     return True
 
 
-def build_message(pred, quality, dashboard_url=None, top_n=3):
-    lines = [f"📈 AI株価レポート（{pred['date'].max()} 終値ベース）"]
+def build_message(pred, quality, market, dashboard_url=None, top_n=3):
+    lines = [f"📈 AI株価レポート（{pred['date'].max()} 終値ベース）", "", *summary_lines(market), ""]
     if not quality["passed"]:
         lines.append(f"⚠ 予測品質が基準未達（AUC {quality['auc']:.3f}）のため今日は全銘柄『見送り』です。")
     else:

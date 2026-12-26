@@ -11,6 +11,7 @@ from pathlib import Path
 from fetch import MARKET_TICKER, fetch_prices, load_watchlist
 from features import HORIZON, make_features
 from history import add_predictions, fill_results, load_history, save_history
+from market import market_status
 from model import train_and_predict
 from notify_email import build_html, send_email
 from notify_line import build_message, send_line
@@ -53,9 +54,12 @@ def main():
     track = {"checked": int(len(checked)),
              "hit_rate": round(float(checked["hit"].mean()), 4) if len(checked) else None}
 
+    market = market_status(prices)  # 表示用。AIの予測には使わない
+
     data = {
         "generated_at": datetime.now(JST).strftime("%Y-%m-%d %H:%M"),
         "horizon": HORIZON,
+        "market": market,
         "quality": quality, "track_record": track,
         "predictions": pred.to_dict(orient="records"),
         "charts": chart_series(prices, pred["code"]),
@@ -67,9 +71,9 @@ def main():
 
     # 通知：設定してあるものだけ送られる（LINE・メールのどちらか、または両方）
     url = os.environ.get("DASHBOARD_URL")
-    text = build_message(pred, quality, url)
+    text = build_message(pred, quality, market, url)
     send_line(text)
-    send_email(f"📈 AI株価レポート（{pred['date'].max()}）", text, build_html(pred, quality, url))
+    send_email(f"📈 AI株価レポート（{pred['date'].max()}）", text, build_html(pred, quality, market, url))
 
 
 if __name__ == "__main__":

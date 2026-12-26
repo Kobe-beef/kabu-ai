@@ -7,6 +7,8 @@ from email.mime.text import MIMEText
 
 import pandas as pd
 
+from market import summary_lines
+
 SMTP_HOST = "smtp.gmail.com"
 SMTP_PORT = 465
 
@@ -18,9 +20,12 @@ def _yen(v):
     return "-" if pd.isna(v) else f"{v:,.0f}円"
 
 
-def build_html(pred, quality, dashboard_url=None):
-    """全銘柄の予測を表にしたHTMLメール本文"""
+def build_html(pred, quality, market, dashboard_url=None):
+    """相場全体の状態と、全銘柄の予測を表にしたHTMLメール本文"""
     esc = html.escape
+    title, *details = summary_lines(market)
+    market_box = ("<div style='background:#f6f7f9;border-radius:10px;padding:10px 14px;font-size:14px;line-height:1.7'>"
+                  f"<b>{esc(title)}</b><br>{'<br>'.join(esc(x) for x in details)}</div>")
     rows = []
     for _, r in pred.iterrows():
         color = COLORS.get(r["signal"], "#888")
@@ -45,6 +50,7 @@ def build_html(pred, quality, dashboard_url=None):
             if dashboard_url else "")
     return f"""<div style="font-family:sans-serif;color:#1d2433;max-width:640px">
 <h2 style="font-size:18px">📈 AI株価レポート（{esc(pred['date'].max())} 終値ベース）</h2>
+{market_box}
 <p>{head}</p>
 <table style="border-collapse:collapse;font-size:14px;width:100%" border="0">
 <tr style="color:#6b7385;font-size:12px;text-align:left">

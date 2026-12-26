@@ -1,0 +1,38 @@
+name: 押し目条件の検証
+
+on:
+  workflow_dispatch: # 手動実行のみ（Actions画面の "Run workflow"）
+
+permissions:
+  contents: write # 検証結果をリポジトリに保存するため
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # actions/checkout は SHA-256 形式のリポジトリに対応していないため、git clone で取り込む
+      - name: コードを取り込む
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git clone --depth 1 "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" .
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: ライブラリをインストール
+        run: pip install -r requirements.txt
+
+      - name: 過去データで検証
+        run: python src/backtest.py
+
+      - name: 結果を保存
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/backtest_report.md data/backtest_events.csv
+          git diff --cached --quiet || git commit -m "backtest $(TZ=Asia/Tokyo date +%F)"
+          git push

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>下落銘柄リスト</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2433; --sub:#6b7385; --line:#e3e6ec;
+          --buy:#c62828; --sell:#1565c0; --hold:#6b7385; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:20px 16px 8px; max-width:1000px; margin:auto; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--sub); font-size:13px; }
+  main { max-width:1000px; margin:auto; padding:8px 16px 40px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  h2 { font-size:16px; margin:24px 0 10px; }
+  .note { font-size:12px; color:var(--sub); margin-top:24px; line-height:1.7; }
+  .dips { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr)); gap:12px; }
+  .dip { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .dip.sel { border-color:var(--sell); }
+  .dip .head { display:flex; justify-content:space-between; gap:8px; align-items:baseline; }
+  .dip .drop { font-size:28px; font-weight:700; color:var(--sell); margin:6px 0 2px; }
+  .dip .drop span { font-size:12px; font-weight:400; color:var(--sub); }
+  .dip dl { display:grid; grid-template-columns:auto auto; gap:4px 12px; margin:10px 0; font-size:13px; }
+  .dip dt { color:var(--sub); } .dip dd { margin:0; text-align:right; }
+  .dip .why { font-size:13px; font-weight:700; }
+  .dip .big { color:var(--buy); }
+  .dip .act { display:flex; gap:16px; font-size:13px; }
+  .dip a { color:var(--sell); }
+  .dip button { border:0; background:none; padding:0; font:inherit; color:var(--sell); text-decoration:underline; cursor:pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>下落銘柄リスト</h1>
+  <div class="sub" id="updated">読み込み中…</div>
+  <div class="sub"><a href="./">AI株価ダッシュボードへ</a></div>
+</header>
+<main>
+  <p class="sub" id="rule"></p>
+  <div class="dips" id="dips"></div>
+  <p class="note" style="margin-top:12px">「買い」の合図ではありません。過去約9年の検証では、下がった株を買う方法が「いつ買っても同じ」より有利とは確認できませんでした。下がった理由をニュースや決算で確認してください。</p>
+
+  <h2 id="chartTitle">株価チャート</h2>
+  <div class="card"><canvas id="chart" height="110"></canvas></div>
+
+  <p class="note">※このページは株価の事実を表示するもので、投資の推奨や利益の保証ではありません。売買の判断はご自身の責任で行ってください。<br>
+  データ出典：Yahoo Finance（yfinance経由）。</p>
+</main>
+<script>
+const yen = v => (v==null || v==="") ? "<span class='sub'>-</span>" : Number(v).toLocaleString("ja-JP",{maximumFractionDigits:0}) + "円";
+const pct1 = v => v==null ? "-" : (v>0?"+":"") + Number(v).toFixed(1) + "%";
+const cause = d => d.with_market==null ? "相場との比較はデータなし" : d.with_market ? "相場全体も下落" : "この銘柄の下げが目立つ";
+const trend = d => d.above_ma200==null ? "データ不足" : d.above_ma200 ? "上" : "下";
+let chart, DATA;
+
+function drawChart(code){
+  const p = DATA.dips.find(x=>x.code===code), s = p.chart;
+  if(typeof Chart==="undefined") return;
+  document.getElementById("chartTitle").textContent = `株価チャート：${p.name}（${code.replace(".T","")}）`;
+  document.querySelectorAll(".dip").forEach(e=>e.classList.toggle("sel", e.dataset.code===code));
+  const ma = s.close.map((_,i)=> i<24 ? null : s.close.slice(i-24,i+1).reduce((a,b)=>a+b,0)/25);
+  const cfg = { type:"line",
+    data:{ labels:s.dates, datasets:[
+      {label:"終値", data:s.close, borderColor:"#1d2433", borderWidth:2, pointRadius:0, tension:.1},
+      {label:"25日移動平均", data:ma, borderColor:"#e53935", borderWidth:1.5, borderDash:[4,3], pointRadius:0}]},
+    options:{ responsive:true, interaction:{mode:"index",intersect:false},
+      plugins:{legend:{position:"bottom"}}, scales:{x:{ticks:{maxTicksLimit:8}}} } };
+  if(chart) chart.destroy();
+  chart = new Chart(document.getElementById("chart"), cfg);
+}
+
+fetch("dips.json?"+Date.now()).then(r=>r.json()).then(d=>{
+  DATA = d;
+  document.getElementById("updated").textContent = `最終更新：${d.generated_at}（${d.date} 終値ベース）`;
+  document.getElementById("rule").textContent = d.rule;
+  document.getElementById("dips").innerHTML = !d.dips.length ? "<p>今日は該当する銘柄がありません。</p>"
+    : d.dips.map(x=>`
+    <div class="dip" data-code="${x.code}">
+      <div class="head"><b>${x.name}</b><span class="sub">${x.code.replace(".T","")}</span></div>
+      <div class="drop">${pct1(x.ret_5)} <span>5営業日の騰落</span></div>
+      <div class="why">${x.big?'<span class="big">大きな下落</span> ／ ':""}${cause(x)}</div>
+      <dl><dt>終値</dt><dd>${yen(x.close)}</dd>
+        <dt>前日比</dt><dd>${pct1(x.ret_1)}</dd>
+        <dt>日経平均（5営業日）</dt><dd>${pct1(x.market_5)}</dd>
+        <dt>1年高値から</dt><dd>${pct1(x.from_high)}</dd>
+        <dt>200日平均より</dt><dd>${trend(x)}</dd>
+        <dt>RSI</dt><dd>${x.rsi14??"-"}</dd>
+        <dt>出来高（20日平均比）</dt><dd>${x.volume_ratio==null?"-":x.volume_ratio+"倍"}</dd></dl>
+      <div class="act"><a href="${x.news}" target="_blank" rel="noopener">ニュースで理由を調べる</a>
+        <button type="button">チャートを見る</button></div>
+    </div>`).join("");
+  document.querySelectorAll(".dip button").forEach(b=>b.onclick=()=>{
+    drawChart(b.closest(".dip").dataset.code);
+    document.getElementById("chartTitle").scrollIntoView({behavior:"smooth"});
+  });
+  if(d.dips.length) drawChart(d.dips[0].code);
+}).catch(e=>{
+  document.getElementById("updated").textContent = "データがまだありません。GitHub Actionsで「下落銘柄リスト」を一度実行してください。";
+});
+</script>
+</body>
+</html>

@@ -25,6 +25,8 @@
   .dip .drop span { font-size:12px; font-weight:400; color:var(--sub); }
   .dip dl { display:grid; grid-template-columns:auto auto; gap:4px 12px; margin:10px 0; font-size:13px; }
   .dip dt { color:var(--sub); } .dip dd { margin:0; text-align:right; }
+  .dip .fund { border-top:1px solid var(--line); padding-top:10px; }
+  .dip .cap { grid-column:1/-1; }
   .dip .why { font-size:13px; font-weight:700; }
   .dip .big { color:var(--buy); }
   .dip .act { display:flex; gap:16px; font-size:13px; }
@@ -46,7 +48,8 @@
   <h2 id="chartTitle">株価チャート</h2>
   <div class="card"><canvas id="chart" height="110"></canvas></div>
 
-  <p class="note">※このページは株価の事実を表示するもので、投資の推奨や利益の保証ではありません。売買の判断はご自身の責任で行ってください。<br>
+  <p class="note">PERは時価総額÷直近4四半期の純利益、PBRは株価÷1株純資産、配当利回りは過去1年に実際に出た配当から計算しています。「-」はデータがないか、赤字などで計算できない項目です。業績のデータには誤りや更新の遅れがあり得るため、大事な判断の前に会社の決算資料で確認してください。</p>
+  <p class="note">※このページは株価や業績の情報を表示するもので、投資の推奨や利益の保証ではありません。売買の判断はご自身の責任で行ってください。<br>
   データ出典：Yahoo Finance（yfinance経由）。</p>
 </main>
 <script>
@@ -54,7 +57,28 @@ const yen = v => (v==null || v==="") ? "<span class='sub'>-</span>" : Number(v).
 const pct1 = v => v==null ? "-" : (v>0?"+":"") + Number(v).toFixed(1) + "%";
 const cause = d => d.with_market==null ? "相場との比較はデータなし" : d.with_market ? "相場全体も下落" : "この銘柄の下げが目立つ";
 const trend = d => d.above_ma200==null ? "データ不足" : d.above_ma200 ? "上" : "下";
+const times = (v,n) => v==null ? "-" : v.toFixed(n) + "倍";
 let chart, DATA;
+
+function fundamentals(f){
+  if(!f) return "";  // 更新前の dips.json には入っていない
+  let period = "直近の四半期", earnings = "-";
+  if(f.quarter){
+    const [y,m] = f.quarter.split("-").map(Number);
+    period = `${y}年${m}月までの3か月`;
+  }
+  if(f.earnings_date){
+    const [,m,d] = f.earnings_date.split("-").map(Number);
+    earnings = `${m}/${d}${f.earnings_estimated?"ごろ（予想）":""}`;
+  }
+  return `<dl class="fund"><dt class="cap">業績（${period}・前年同期比）</dt>
+        <dt>売上</dt><dd>${pct1(f.sales_yoy)}</dd>
+        <dt>純利益</dt><dd>${f.profit_note || pct1(f.profit_yoy)}</dd>
+        <dt>PER</dt><dd>${times(f.per,1)}</dd>
+        <dt>PBR</dt><dd>${times(f.pbr,2)}</dd>
+        <dt>配当利回り</dt><dd>${f.dividend_yield==null?"-":f.dividend_yield.toFixed(1)+"%"}</dd>
+        <dt>次の決算</dt><dd>${earnings}</dd></dl>`;
+}
 
 function drawChart(code){
   const p = DATA.dips.find(x=>x.code===code), s = p.chart;
@@ -89,6 +113,7 @@ fetch("dips.json?"+Date.now()).then(r=>r.json()).then(d=>{
         <dt>200日平均より</dt><dd>${trend(x)}</dd>
         <dt>RSI</dt><dd>${x.rsi14??"-"}</dd>
         <dt>出来高（20日平均比）</dt><dd>${x.volume_ratio==null?"-":x.volume_ratio+"倍"}</dd></dl>
+      ${fundamentals(x.fundamentals)}
       <div class="act"><a href="${x.news}" target="_blank" rel="noopener">ニュースで理由を調べる</a>
         <button type="button">チャートを見る</button></div>
     </div>`).join("");

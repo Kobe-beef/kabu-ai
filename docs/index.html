@@ -37,6 +37,17 @@
   <div class="sub" id="updated">読み込み中…</div>
 </header>
 <main>
+  <section id="market" hidden>
+    <h2>相場全体の状態（<span id="mDate"></span>）</h2>
+    <div class="kpis">
+      <div class="kpi"><div class="label">長期の流れ</div><div class="value" id="mState">-</div>
+        <div class="sub">日経平均と監視銘柄の200日平均で判定</div></div>
+      <div class="kpi"><div class="label">日経平均</div><div class="value" id="mClose">-</div><div class="sub" id="mRet"></div></div>
+      <div class="kpi"><div class="label">日経平均と200日平均の差</div><div class="value" id="mGap">-</div><div class="sub" id="mHigh"></div></div>
+      <div class="kpi"><div class="label">200日平均より上の監視銘柄</div><div class="value" id="mBreadth">-</div><div class="sub" id="mUp"></div></div>
+    </div>
+    <h2>AIの成績</h2>
+  </section>
   <div id="warn"></div>
   <div class="kpis">
     <div class="kpi"><div class="label">予測品質（AUC・0.5で当てずっぽう）</div><div class="value" id="auc">-</div></div>
@@ -89,10 +100,26 @@ function drawChart(code){
   chart = new Chart(document.getElementById("chart"), cfg);
 }
 
+function showMarket(m){
+  if(!m) return;  // 更新前の data.json には入っていない
+  const set = (id,t) => document.getElementById(id).textContent = t;
+  const p = v => v==null ? "-" : (v>0?"+":"") + v.toFixed(1) + "%";
+  set("mDate", `${m.date} 終値ベース`);
+  set("mState", m.state);
+  set("mClose", m.close.toLocaleString("ja-JP",{maximumFractionDigits:0}) + "円");
+  set("mRet", `前日比 ${p(m.ret_1)} ／ 5日 ${p(m.ret_5)} ／ 20日 ${p(m.ret_20)}`);
+  set("mGap", p(m.ma200_gap));
+  set("mHigh", `1年高値から ${p(m.from_high)}`);
+  set("mBreadth", `${m.n_above_ma200} / ${m.n_stocks}`);
+  set("mUp", `前日より上昇 ${m.n_up}銘柄`);
+  document.getElementById("market").hidden = false;
+}
+
 fetch("data.json?"+Date.now()).then(r=>r.json()).then(d=>{
   DATA = d;
   if(d.horizon) document.querySelectorAll(".hz").forEach(e=>e.textContent=d.horizon);
   document.getElementById("updated").textContent = `最終更新：${d.generated_at}（${d.predictions[0].date} 終値ベース）`;
+  showMarket(d.market);
   const q = d.quality;
   document.getElementById("auc").textContent = q.auc.toFixed(3);
   document.getElementById("acc").textContent = (q.accuracy*100).toFixed(1)+"%";

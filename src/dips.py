@@ -1,6 +1,6 @@
 """
 下落銘柄リスト（AI予測の main.py とは別に、GitHub Actionsから実行）
-  株価取得 → 下落が大きい銘柄を選ぶ → メール・LINE通知 ＋ docs/dips.html 用のデータ保存
+  株価取得 → 下落が大きい銘柄を選ぶ → その銘柄の業績などを取得 → メール・LINE通知 ＋ docs/dips.html 用のデータ保存
 
 「買い」の合図ではない。過去の検証（src/backtest.py）では、下がった株を買う方法が
 「いつ買っても同じ」より良いとは確認できなかったため、理由は人が調べる前提にしている。
@@ -15,6 +15,7 @@ import pandas as pd
 
 from features import make_features
 from fetch import MARKET_TICKER, fetch_prices, load_watchlist
+from fundamentals import fetch_fundamentals, summary_lines
 from notify_email import send_email
 from notify_line import send_line
 
@@ -104,6 +105,7 @@ def build_text(date, dips, url=None):
         lines += ["", f"■ {mark}{d['name']}（{d['code'].replace('.T', '')}） 終値 {d['close']:,.0f}円",
                   f"　5日 {pct(d['ret_5'])}（日経平均 {pct(d['market_5'])}）｜前日比 {pct(d['ret_1'])}",
                   f"　{cause_text(d)}｜{trend_text(d)}｜1年高値から {pct(d['from_high'])}",
+                  *[f"　{x}" for x in summary_lines(d["fundamentals"])],
                   f"　ニュース {d['news']}"]
     if url:
         lines += ["", f"詳しくはこちら👉 {url}"]
@@ -125,6 +127,8 @@ def build_html(date, dips, url=None):
             f"　前日比 {pct(d['ret_1'])}</span></div>"
             f"<div style='font-size:13px;margin-top:4px'>{cause_text(d)} ／ {trend_text(d)}"
             f" ／ 1年高値から {pct(d['from_high'])}</div>"
+            "<div style='font-size:13px;line-height:1.7;margin-top:8px;padding-top:8px;border-top:1px solid #e3e6ec'>"
+            f"{'<br>'.join(esc(x) for x in summary_lines(d['fundamentals']))}</div>"
             f"<div style='font-size:13px;margin-top:6px'><a href='{esc(d['news'])}'>下がった理由をニュースで調べる</a></div>"
             "</div>")
     body = "".join(cards) or "<p>今日は該当する銘柄がありません。</p>"
@@ -146,6 +150,8 @@ def main():
         raise SystemExit("株価データが取得できませんでした。時間をおいて再実行してください。")
 
     date, dips = find_dips(prices, market["Close"], dict(zip(wl["code"], wl["name"])))
+    for d in dips:
+        d["fundamentals"] = fetch_fundamentals(d["code"], d["close"])
     data = {"generated_at": datetime.now(JST).strftime("%Y-%m-%d %H:%M"), "date": date, "rule": RULE, "dips": dips}
     (ROOT / "docs" / "dips.json").write_text(
         json.dumps(data, ensure_ascii=False, indent=1, allow_nan=False), encoding="utf-8")

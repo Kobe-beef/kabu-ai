@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-26 21:02",
+ "generated_at": "2026-12-27 00:47",
  "date": "2026-12-25",
  "rule": "5営業日の下落が大きい順に最大5つ（5%以上は「大きな下落」）",
  "dips": [
@@ -262,6 +262,18 @@
      27225.0,
      26625.0
     ]
+   },
+   "fundamentals": {
+    "quarter": "2026-09",
+    "sales_yoy": 81.7,
+    "profit_yoy": 142.7,
+    "profit_note": null,
+    "per": 33.3,
+    "pbr": 16.79,
+    "dividend_yield": 0.3,
+    "earnings_date": "2027-01-27",
+    "earnings_in": 31,
+    "earnings_estimated": false
    }
   },
   {
@@ -523,6 +535,18 @@
      8165.0,
      8022.0
     ]
+   },
+   "fundamentals": {
+    "quarter": "2026-09",
+    "sales_yoy": 48.4,
+    "profit_yoy": 71.7,
+    "profit_note": null,
+    "per": 25.5,
+    "pbr": 8.27,
+    "dividend_yield": 1.9,
+    "earnings_date": "2027-02-05",
+    "earnings_in": 40,
+    "earnings_estimated": false
    }
   },
   {
@@ -784,6 +808,18 @@
      5339.0,
      5219.0
     ]
+   },
+   "fundamentals": {
+    "quarter": "2026-09",
+    "sales_yoy": 20.9,
+    "profit_yoy": 26.7,
+    "profit_note": null,
+    "per": 32.7,
+    "pbr": 3.42,
+    "dividend_yield": 1.3,
+    "earnings_date": "2027-02-02",
+    "earnings_in": 37,
+    "earnings_estimated": false
    }
   },
   {
@@ -1045,6 +1081,18 @@
      65540.0,
      63370.0
     ]
+   },
+   "fundamentals": {
+    "quarter": "2026-09",
+    "sales_yoy": 41.3,
+    "profit_yoy": 37.2,
+    "profit_note": null,
+    "per": 18.2,
+    "pbr": 1.84,
+    "dividend_yield": 1.6,
+    "earnings_date": "2027-02-09",
+    "earnings_in": 44,
+    "earnings_estimated": false
    }
   },
   {
@@ -1306,6 +1354,18 @@
      5512.0,
      5483.0
     ]
+   },
+   "fundamentals": {
+    "quarter": "2026-09",
+    "sales_yoy": 15.6,
+    "profit_yoy": 18.8,
+    "profit_note": null,
+    "per": 19.8,
+    "pbr": 2.21,
+    "dividend_yield": 1.3,
+    "earnings_date": "2027-01-27",
+    "earnings_in": 31,
+    "earnings_estimated": false
    }
   }
  ]

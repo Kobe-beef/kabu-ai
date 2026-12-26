@@ -81,6 +81,10 @@ def summarize(info, stmt, dividends, close, today):
     if dividends is not None and len(dividends):
         days = pd.Series([d.date() for d in dividends.index], index=dividends.index)
         paid = float(dividends[days > today - timedelta(days=365)].sum())
+        # 配当の履歴にも誤りがあるため、Yahooの年間合計と1割を超えて食い違うときは表示しない
+        yearly = _num(info.get("trailingAnnualDividendRate"))
+        if yearly is not None and abs(paid - yearly) > max(paid, yearly) * 0.1:
+            paid = None
 
     earnings = _day(info.get("earningsTimestampStart") or info.get("earningsTimestamp"), JST)
     if earnings and earnings < today:  # 次回の日付がまだ入っていない
